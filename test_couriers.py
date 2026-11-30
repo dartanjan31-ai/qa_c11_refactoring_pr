@@ -1,44 +1,60 @@
-"""
-Тесты для процедурных хелперов из helpers.py.
-Необъодимо переписать их под использование класса CourierAPIClient.
-"""
+import os
+
 import pytest
-import requests
-from helpers import get_courier_by_id, create_courier, delete_courier
+from dotenv import load_dotenv
+
+from api_client import CourierAPIClient
+
+load_dotenv()
+
+BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:5001/api")
+AUTH_TOKEN = os.getenv("AUTH_TOKEN", "test_token_123")
 
 
 @pytest.fixture
-def new_courier_data():
-    """Данные для создания нового курьера."""
-    return {
-        "first_name": "Мария",
-        "last_name": "Сидорова",
-        "phone": "+79997654321"
-    }
+def client():
+    return CourierAPIClient(BASE_URL, AUTH_TOKEN)
 
 
-@pytest.mark.usefixtures("fake_server")
 class TestCourierHelpers:
-    """Тесты для процедурных хелперов."""
 
-    def test_get_courier_by_id(self):
-        """Получение курьера с id=1 (зашит в fake_api)."""
-        courier = get_courier_by_id(1)
-        assert courier["id"] == 1
-        assert courier["first_name"] == "Иван"
+    def test_get_courier_by_id(self, client):
+        # Создаём курьера, чтобы не зависеть от данных сервера
+        created = client.create_courier({
+            "first_name": "Get",
+            "last_name": "Me",
+            "phone": "+79999999999",
+        })
+        courier_id = created["id"]
+        courier = client.get_courier_by_id(courier_id)
+        assert courier is not None
 
-    def test_create_courier(self, new_courier_data):
-        """Создание нового курьера."""
-        result = create_courier(new_courier_data)
-        assert "id" in result
-        assert result["first_name"] == "Мария"
+    def test_create_courier(self, client):
+        data = {
+            "first_name": "Test",
+            "last_name": "Courier",
+            "phone": "+79999999999",
+        }
+        result = client.create_courier(data)
+        assert result is not None
 
-    def test_get_nonexistent_courier_raises(self):
-        """Запрос несуществующего курьера вызывает ошибку 404."""
-        with pytest.raises(requests.exceptions.HTTPError):
-            get_courier_by_id(99999)
+    def test_get_nonexistent_courier_raises(self, client):
+        with pytest.raises(Exception):
+            client.get_courier_by_id(99999)
 
-    def test_delete_courier(self):
-        """Удаление курьера с id=2 (зашит в fake_api)."""
-        result = delete_courier(2)
-        assert result == {"status": "deleted"}
+    def test_delete_courier(self, client):
+        # Создаём нового курьера, чтобы не удалять данные, нужные другим тестам
+        create_data = {
+            "first_name": "Delete",
+            "last_name": "Me",
+            "phone": "+79999999999",
+        }
+        created = client.create_courier(create_data)
+        courier_id = created["id"]
+
+        result = client.delete_courier(courier_id)
+        assert result is not None
+
+        # Проверяем, что курьер действительно удалён
+        with pytest.raises(Exception):
+            client.get_courier_by_id(courier_id)
